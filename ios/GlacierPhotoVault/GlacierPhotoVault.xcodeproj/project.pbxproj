@@ -21,6 +21,8 @@
 		BKUP000009 /* FilesBackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BKUP000010 /* FilesBackupView.swift */; };
 		BKUP000011 /* StoreKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BKUP000012 /* StoreKitManager.swift */; };
 		BKUP000013 /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BKUP000014 /* PaywallView.swift */; };
+		MAIN000031 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = MAIN000032 /* Assets.xcassets */; };
+		MAIN000033 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = MAIN000034 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -40,6 +42,8 @@
 		BKUP000010 /* FilesBackupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesBackupView.swift; sourceTree = "<group>"; };
 		BKUP000012 /* StoreKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitManager.swift; sourceTree = "<group>"; };
 		BKUP000014 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
+		MAIN000032 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		MAIN000034 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,6 +82,8 @@
 				BKUP000010 /* FilesBackupView.swift */,
 				BKUP000012 /* StoreKitManager.swift */,
 				BKUP000014 /* PaywallView.swift */,
+				MAIN000032 /* Assets.xcassets */,
+				MAIN000034 /* PrivacyInfo.xcprivacy */,
 				MAIN000016 /* Info.plist */,
 			);
 			path = GlacierPhotoVault;
@@ -144,6 +150,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				MAIN000031 /* Assets.xcassets in Resources */,
+				MAIN000033 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -294,7 +302,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = "<TEAM_ID>";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GlacierPhotoVault/Info.plist;
@@ -308,7 +316,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.GlacierPhotoVault;
+				PRODUCT_BUNDLE_IDENTIFIER = com.koichi1115.vaultbox;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -322,7 +330,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = "<TEAM_ID>";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GlacierPhotoVault/Info.plist;
@@ -336,7 +344,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.GlacierPhotoVault;
+				PRODUCT_BUNDLE_IDENTIFIER = com.koichi1115.vaultbox;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
