@@ -108,7 +108,7 @@ final class AuthManager: NSObject, ObservableObject {
             URLQueryItem(name: "client", value: "ios"),
         ]
 
-        // セッション開始前に提示用ウィンドウを確定する（ASPresentationAnchor() 新規生成は使わない）
+        // セッション開始前に提示用ウィンドウを確定する（空の presentation anchor 新規生成は使わない）
         guard let window = Self.findPresentationWindow() else {
             throw APIError.authenticationFailed
         }
@@ -247,7 +247,7 @@ final class AuthManager: NSObject, ObservableObject {
 extension AuthManager: ASWebAuthenticationPresentationContextProviding {
     nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         // signIn 内でセッション開始前に box へセット済み。取れなければ signIn が throw するためここに来る前に失敗する。
-        // ASPresentationAnchor() の新規生成フォールバックは残さない。
+        // 空の presentation anchor 新規生成フォールバックは残さない。
         presentationAnchorBox.window!
     }
 }
