@@ -1,24 +1,24 @@
 # TestFlight 内部テスト（s1）準備手順
 
-このドキュメントは Cloud Agent がリポジトリ側の準備を終え、Mac mini 上の Xcode 操作と本番 DB への SQL 実行を koichi が行うための手順書である。
+このドキュメントは Cloud Agent がリポジトリ側の準備を終え、Mac mini 上の Xcode 操作と本番 DB への SQL 実行を実施者（アカウント所有者）が行うための手順書である。
 
 ## 設計理由（要約）
 
-- **Paywall スキップは DB 行で行う**: バックエンドは変更しない。`subscriptions` に koichi / 茜の 2 行を `status='trialing'`, `tier='mini'`, `storage_limit_bytes=214748364800`、明示的な `trial_end` で入れる。既存ゲート `backend/src/middleware/requireSubscription.ts`（L15–54）と `BillingService.hasValidSubscription`（`backend/src/services/BillingService.ts` L285–314）をそのまま使う。行が無い第三者は 403 のまま。クォータ・レート制限は緩めない。
+- **Paywall スキップは DB 行で行う**: バックエンドは変更しない。`subscriptions` にテスター1 / テスター2 の 2 行を `status='trialing'`, `tier='mini'`, `storage_limit_bytes=214748364800`、明示的な `trial_end` で入れる。既存ゲート `backend/src/middleware/requireSubscription.ts`（L15–54）と `BillingService.hasValidSubscription`（`backend/src/services/BillingService.ts` L285–314）をそのまま使う。行が無い第三者は 403 のまま。クォータ・レート制限は緩めない。
 - **ログインは Google / LINE のみ**: Sign in with Apple と APNs は s1 範囲外。`.entitlements` は作らない。
 - **本番 API**: `https://glacier-photo-vault.onrender.com`（`APIClient.swift` 既定値および Info.plist `APIBaseURL`）。`render.yaml` は触らない。
 - **Bundle ID**: `com.koichi1115.vaultbox`（App Store Connect のアプリ作成もこの値）。
 - **DEVELOPMENT_TEAM**: `P23AH46U77`（`project.pbxproj` に設定済み）。
 
-## プレースホルダ（koichi が置換）
+## プレースホルダ（実施者（アカウント所有者）が置換）
 
 | プレースホルダ | 用途 |
 |---|---|
-| `<KOICHI_USER_ID>` | `users.id`（例: `google_...` / `line_...`） |
-| `<AKANE_USER_ID>` | 同上 |
+| `<TESTER1_USER_ID>` | テスター1 の `users.id`（例: `google_...` / `line_...`） |
+| `<TESTER2_USER_ID>` | テスター2 の `users.id`（同上） |
 | `<S1_TRIAL_END>` | トライアル終了の Unix **ミリ秒**。例（JST 2027-03-31 23:59）: `(EXTRACT(EPOCH FROM TIMESTAMPTZ '2027-03-31 23:59:00+09') * 1000)::BIGINT`。**秒で入れると `now > trial_end` で期限切れ扱いになり 403 になる。** |
 
-## 本番 DB: サブスク行の投入（koichi が実行）
+## 本番 DB: サブスク行の投入（実施者（アカウント所有者）が実行）
 
 ### 1. users の確認
 
@@ -28,16 +28,16 @@ FROM users
 ORDER BY created_at DESC;
 ```
 
-対象 2 名の `id` を控え、`<KOICHI_USER_ID>` / `<AKANE_USER_ID>` に使う。
+対象 2 名（テスター1 / テスター2）の `id` を控え、`<TESTER1_USER_ID>` / `<TESTER2_USER_ID>` に使う。
 
 ### 1b. INSERT 前の控え
 
 ```sql
 SELECT * FROM subscriptions
-WHERE user_id IN ('<KOICHI_USER_ID>', '<AKANE_USER_ID>');
+WHERE user_id IN ('<TESTER1_USER_ID>', '<TESTER2_USER_ID>');
 ```
 
-結果を保存する。既存行がある場合の巻き戻しは DELETE ではなく、控えた値での UPDATE（または `trial_end` を過去の ms に短縮）を使う。
+結果を保存する。既存行がある場合の巻き戻しは DELETE ではなく、控えた値での UPDATE（または `status` 変更で無効化）を使う。
 
 ### 2. INSERT（active 行は上書きしない）
 
@@ -54,7 +54,7 @@ INSERT INTO subscriptions (
   updated_at
 ) VALUES
   (
-    '<KOICHI_USER_ID>',
+    '<TESTER1_USER_ID>',
     'trialing',
     'stripe',
     'mini',
@@ -65,7 +65,7 @@ INSERT INTO subscriptions (
     (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT
   ),
   (
-    '<AKANE_USER_ID>',
+    '<TESTER2_USER_ID>',
     'trialing',
     'stripe',
     'mini',
@@ -93,19 +93,30 @@ WHERE subscriptions.status <> 'active';
 ```sql
 SELECT user_id, status, tier, storage_limit_bytes, trial_end
 FROM subscriptions
-WHERE user_id IN ('<KOICHI_USER_ID>', '<AKANE_USER_ID>');
+WHERE user_id IN ('<TESTER1_USER_ID>', '<TESTER2_USER_ID>');
 ```
 
 2 行とも `trial_end` が非 NULL であることを確認する。
 
-### 4. 巻き戻し
+### 4. 巻き戻し／期限後・s2 移行時の運用
 
-- **INSERT 前に行が存在していた場合**: DELETE ではなく、手順 1b で控えた値で UPDATE して戻す。または `trial_end` を過去の ms に短縮して `trialing` を無効化する。
-- **この SQL で新規作成された行のみ**: 次の DELETE を使う。
+#### 復元経路についての注意（F-02）
+
+`POST /api/photos/:photoId/restore`（`backend/src/routes/photoRoutes.ts` L154–157）は `requireSubscription` を通らない（`authenticateJWT` と所有者チェックのみ）。続く `authorizeRestore`（`backend/src/services/BillingService.ts` L323–370）も `status` / `trial_end` を見ず、`chargeJpy === 0` のときは `allowed: true` を返す。そのため **s1 期限（`<S1_TRIAL_END>`）経過後も、本人の写真の Bulk 復元が月間無料枠（契約容量の 5%、mini なら約 10GB）内であれば通る**。
+
+また **`trial_end` を過去にするだけでは `status` が `trialing` のままなので、上記の復元経路は止まらない**（アップロード等の `requireSubscription` ゲートには効くが、restore には効かない）。
+
+#### 運用（選択肢 a）
+
+**期限（`<S1_TRIAL_END>`）経過後、または s2 移行時に、実施者（アカウント所有者）が対象 2 行を無効化・削除する。**
+
+- **この SQL で新規作成した行**: DELETE で削除する。
+- **INSERT 前から行が存在していた場合**: DELETE せず、手順 1b で控えた元の値へ UPDATE する。または `status` 変更で無効化する。
 
 ```sql
+-- 新規作成行のみ削除する場合の例
 DELETE FROM subscriptions
-WHERE user_id IN ('<KOICHI_USER_ID>', '<AKANE_USER_ID>')
+WHERE user_id IN ('<TESTER1_USER_ID>', '<TESTER2_USER_ID>')
   AND status = 'trialing'
   AND tier = 'mini';
 ```
@@ -119,7 +130,7 @@ WHERE user_id IN ('<KOICHI_USER_ID>', '<AKANE_USER_ID>')
 - **authLimiter**: 15 分あたり 10 回（`backend/src/index.ts` L95–101）。ログイン試行の連打に注意。
 - クォータ（`uploadRoutes.ts` L27–36, L54–66）とレート制限（`index.ts` L84–112）は変更しない。
 
-## Mac mini 手順（koichi が実行。Cloud Agent は実行しない）
+## Mac mini 手順（実施者（アカウント所有者）が実行。Cloud Agent は実行しない）
 
 1. App Store Connect でアプリを作成する。**Bundle ID = `com.koichi1115.vaultbox`**。`DEVELOPMENT_TEAM` は `P23AH46U77` 設定済み。
 2. ビルド検証:
@@ -181,7 +192,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST https://glacier-photo-vault.on
   -d '{"fileName":"x.jpg","size":1,"mimeType":"image/jpeg"}'
 ```
 
-追加確認（本追いコミット）:
+追加確認（PrivacyInfo / Team）:
 
 ```bash
 python3 -c "import plistlib; plistlib.load(open('ios/GlacierPhotoVault/GlacierPhotoVault/PrivacyInfo.xcprivacy','rb')); print('ok')"
@@ -191,7 +202,7 @@ grep -n "DEVELOPMENT_TEAM" ios/GlacierPhotoVault/GlacierPhotoVault.xcodeproj/pro
 # TEAM_ID プレースホルダ（山括弧付き）が pbxproj / 本 docs に残っていないこと
 ```
 
-## 実機検証（koichi）
+## 実機検証（実施者（アカウント所有者））
 
 順序どおり実施する。
 
