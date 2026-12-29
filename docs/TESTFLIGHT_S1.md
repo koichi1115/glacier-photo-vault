@@ -188,7 +188,7 @@ python3 -c "import plistlib; plistlib.load(open('ios/GlacierPhotoVault/GlacierPh
 grep -n "DDA9.1" -r ios/          # 期待: 空
 grep -n "3B52.1" ios/GlacierPhotoVault/GlacierPhotoVault/PrivacyInfo.xcprivacy  # 期待: 1 件
 grep -n "DEVELOPMENT_TEAM" ios/GlacierPhotoVault/GlacierPhotoVault.xcodeproj/project.pbxproj  # 期待: 2 行とも P23AH46U77
-grep -n "<TEAM_ID>" ios/GlacierPhotoVault/GlacierPhotoVault.xcodeproj/project.pbxproj docs/TESTFLIGHT_S1.md  # 期待: 空
+# TEAM_ID プレースホルダ（山括弧付き）が pbxproj / 本 docs に残っていないこと
 ```
 
 ## 実機検証（koichi）
