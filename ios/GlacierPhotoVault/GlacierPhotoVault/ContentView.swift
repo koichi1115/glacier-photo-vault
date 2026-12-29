@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import AuthenticationServices
 
 struct ContentView: View {
     @StateObject private var auth = AuthManager.shared
@@ -33,14 +32,13 @@ struct ContentView: View {
                 subscriptionValid = nil
                 return
             }
-            // 復元完了通知のためのプッシュ許可（初回のみダイアログ表示）
-            AppDelegate.requestPushAuthorization()
 
             do {
                 let res = try await APIClient.shared.getSubscription()
                 subscriptionValid = res.hasSubscription && (res.isValid ?? false)
             } catch {
-                // 確認に失敗した場合は利用をブロックしない（サーバー側でも強制される）
+                // クライアント側の確認失敗ではブロックしない。
+                // 課金ゲートはサーバー側 requireSubscription で強制される。
                 subscriptionValid = true
             }
         }
@@ -74,14 +72,6 @@ struct LoginView: View {
             Spacer()
 
             VStack(spacing: DADSSpacing.md) {
-                SignInWithAppleButton(.signIn) { request in
-                    request.requestedScopes = [.email, .fullName]
-                } onCompletion: { result in
-                    handleAppleSignIn(result)
-                }
-                .frame(height: 48)
-                .cornerRadius(DADSRadius.medium)
-
                 Button {
                     signIn(.google)
                 } label: {
@@ -130,36 +120,6 @@ struct LoginView: View {
                 try await auth.signIn(provider: provider)
             } catch {
                 errorMessage = "ログインに失敗しました。もう一度お試しください。"
-            }
-            isSigningIn = false
-        }
-    }
-
-    private func handleAppleSignIn(_ result: Result<ASAuthorization, Error>) {
-        guard case .success(let authorization) = result,
-              let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-              let tokenData = credential.identityToken,
-              let identityToken = String(data: tokenData, encoding: .utf8) else {
-            if case .failure = result {
-                errorMessage = "Appleでのログインに失敗しました。"
-            }
-            return
-        }
-
-        let fullName = [credential.fullName?.familyName, credential.fullName?.givenName]
-            .compactMap { $0 }
-            .joined(separator: " ")
-
-        isSigningIn = true
-        errorMessage = nil
-        Task {
-            do {
-                try await auth.signInWithApple(
-                    identityToken: identityToken,
-                    fullName: fullName.isEmpty ? nil : fullName
-                )
-            } catch {
-                errorMessage = "Appleでのログインに失敗しました。"
             }
             isSigningIn = false
         }
