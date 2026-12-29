@@ -264,7 +264,7 @@ struct StatusBadge: View {
                 s3Key: "key",
                 glacierArchiveId: nil,
                 status: .archived,
-                uploadedAt: Date().timeIntervalSince1970 * 1000,
+                uploadedAt: Int64(Date().timeIntervalSince1970 * 1000),
                 restoredUntil: nil,
                 thumbnailUrl: nil
             ),
@@ -285,8 +285,8 @@ struct StatusBadge: View {
                 s3Key: "key",
                 glacierArchiveId: nil,
                 status: .restored,
-                uploadedAt: Date().timeIntervalSince1970 * 1000,
-                restoredUntil: (Date().timeIntervalSince1970 + 86400 * 7) * 1000,
+                uploadedAt: Int64(Date().timeIntervalSince1970 * 1000),
+                restoredUntil: Int64((Date().timeIntervalSince1970 + 86400 * 7) * 1000),
                 thumbnailUrl: nil
             ),
             viewModel: PhotoViewModel()
