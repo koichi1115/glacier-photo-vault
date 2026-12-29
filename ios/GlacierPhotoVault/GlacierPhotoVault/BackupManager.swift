@@ -119,7 +119,7 @@ final class BackupManager: ObservableObject {
     /// 差分バックアップを実行（フォアグラウンド逐次）
     func startBackup() async {
         guard state == .idle || state == .scanning else { return }
-        guard authorizationStatus == .authorized || authorizationStatus == .limited else {
+        if !(authorizationStatus == .authorized || authorizationStatus == .limited) {
             await requestAuthorization()
             guard authorizationStatus == .authorized || authorizationStatus == .limited else { return }
         }
