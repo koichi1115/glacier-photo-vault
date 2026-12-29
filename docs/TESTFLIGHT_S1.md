@@ -8,15 +8,15 @@
 - **ログインは Google / LINE のみ**: Sign in with Apple と APNs は s1 範囲外。`.entitlements` は作らない。
 - **本番 API**: `https://glacier-photo-vault.onrender.com`（`APIClient.swift` 既定値および Info.plist `APIBaseURL`）。`render.yaml` は触らない。
 - **Bundle ID**: `com.koichi1115.vaultbox`（App Store Connect のアプリ作成もこの値）。
+- **DEVELOPMENT_TEAM**: `P23AH46U77`（`project.pbxproj` に設定済み）。
 
 ## プレースホルダ（koichi が置換）
 
 | プレースホルダ | 用途 |
 |---|---|
-| `<TEAM_ID>` | Xcode `DEVELOPMENT_TEAM`（`project.pbxproj`） |
 | `<KOICHI_USER_ID>` | `users.id`（例: `google_...` / `line_...`） |
 | `<AKANE_USER_ID>` | 同上 |
-| `<S1_TRIAL_END>` | トライアル終了の Unix ms（例: 数週間後） |
+| `<S1_TRIAL_END>` | トライアル終了の Unix **ミリ秒**。例（JST 2027-03-31 23:59）: `(EXTRACT(EPOCH FROM TIMESTAMPTZ '2027-03-31 23:59:00+09') * 1000)::BIGINT`。**秒で入れると `now > trial_end` で期限切れ扱いになり 403 になる。** |
 
 ## 本番 DB: サブスク行の投入（koichi が実行）
 
@@ -29,6 +29,15 @@ ORDER BY created_at DESC;
 ```
 
 対象 2 名の `id` を控え、`<KOICHI_USER_ID>` / `<AKANE_USER_ID>` に使う。
+
+### 1b. INSERT 前の控え
+
+```sql
+SELECT * FROM subscriptions
+WHERE user_id IN ('<KOICHI_USER_ID>', '<AKANE_USER_ID>');
+```
+
+結果を保存する。既存行がある場合の巻き戻しは DELETE ではなく、控えた値での UPDATE（または `trial_end` を過去の ms に短縮）を使う。
 
 ### 2. INSERT（active 行は上書きしない）
 
@@ -77,6 +86,8 @@ ON CONFLICT (user_id) DO UPDATE SET
 WHERE subscriptions.status <> 'active';
 ```
 
+**trialing 判定は `trial_end` のみ**: `BillingService.hasValidSubscription`（L299–306）は `status === 'trialing'` のとき `trialEnd` だけを見て有効／期限切れを決める。`current_period_end` は参照しない。`GET /api/billing/subscription`（`billingRoutes.ts` L92–118）はレスポンスに `currentPeriodEnd` を含めるが、`isValid` は同 `hasValidSubscription` の結果である。そのため本 INSERT に `current_period_*` は入れない。
+
 ### 3. 投入確認
 
 ```sql
@@ -85,7 +96,12 @@ FROM subscriptions
 WHERE user_id IN ('<KOICHI_USER_ID>', '<AKANE_USER_ID>');
 ```
 
+2 行とも `trial_end` が非 NULL であることを確認する。
+
 ### 4. 巻き戻し
+
+- **INSERT 前に行が存在していた場合**: DELETE ではなく、手順 1b で控えた値で UPDATE して戻す。または `trial_end` を過去の ms に短縮して `trialing` を無効化する。
+- **この SQL で新規作成された行のみ**: 次の DELETE を使う。
 
 ```sql
 DELETE FROM subscriptions
@@ -94,7 +110,7 @@ WHERE user_id IN ('<KOICHI_USER_ID>', '<AKANE_USER_ID>')
   AND tier = 'mini';
 ```
 
-（本番で既に `active` だった行は手順 2 の `WHERE` により更新されていない。）
+（本番で既に `active` だった行は手順 2 の `WHERE subscriptions.status <> 'active'` により更新されていない。既存の非 active 行を上書きした場合は DELETE せず控えた値で戻す。）
 
 ## 注意事項
 
@@ -105,9 +121,8 @@ WHERE user_id IN ('<KOICHI_USER_ID>', '<AKANE_USER_ID>')
 
 ## Mac mini 手順（koichi が実行。Cloud Agent は実行しない）
 
-1. `project.pbxproj` の `<TEAM_ID>` を実 Team ID に置換する。
-2. App Store Connect でアプリを作成する。**Bundle ID = `com.koichi1115.vaultbox`**。
-3. ビルド検証:
+1. App Store Connect でアプリを作成する。**Bundle ID = `com.koichi1115.vaultbox`**。`DEVELOPMENT_TEAM` は `P23AH46U77` 設定済み。
+2. ビルド検証:
 
 ```bash
 cd ios/GlacierPhotoVault
@@ -119,9 +134,9 @@ xcodebuild -project GlacierPhotoVault.xcodeproj -scheme GlacierPhotoVault -confi
   -allowProvisioningUpdates archive 2>&1 | tee archive.log | grep -E "error:|ARCHIVE"
 ```
 
-4. アップロードは Xcode Organizer → Distribute App → **TestFlight Internal Only** を推奨。
-5. ビルドログに `error:` が出たらログを Cloud Agent に貼り、修正 → 再依頼を error 0 まで繰り返す。
-6. Xcode の「Update to recommended settings」が出ても pbxproj を勝手にコミットせず、差分内容を報告する。
+3. アップロードは Xcode Organizer → Distribute App → **TestFlight Internal Only** を推奨。
+4. ビルドログに `error:` が出たらログを Cloud Agent に貼り、修正 → 再依頼を error 0 まで繰り返す。
+5. Xcode の「Update to recommended settings」が出ても pbxproj を勝手にコミットせず、差分内容を報告する。
 
 ## Photo モデル突き合わせ（s1 準備時）
 
@@ -132,3 +147,58 @@ xcodebuild -project GlacierPhotoVault.xcodeproj -scheme GlacierPhotoVault -confi
 ## 検証コマンド（Cloud Agent サンドボックスで実施）
 
 PR 本文に出力を貼る。Mac mini の `xcodebuild` は含めない。
+
+```bash
+# Info.plist / PrivacyInfo
+python3 -c "import plistlib; plistlib.load(open('ios/GlacierPhotoVault/GlacierPhotoVault/Info.plist','rb')); print('ok')"
+python3 -c "import plistlib; plistlib.load(open('ios/GlacierPhotoVault/GlacierPhotoVault/PrivacyInfo.xcprivacy','rb')); print('ok')"
+
+# AppIcon Contents.json
+python3 -m json.tool ios/GlacierPhotoVault/GlacierPhotoVault/Assets.xcassets/AppIcon.appiconset/Contents.json
+
+# PNG IHDR（期待: 1024 1024 8 2）
+python3 -c "import struct;d=open('ios/GlacierPhotoVault/GlacierPhotoVault/Assets.xcassets/AppIcon.appiconset/AppIcon.png','rb').read();w,h,bd,ct=struct.unpack('>IIBB',d[16:26]);print(w,h,bd,ct)"
+
+# 禁止文字列（期待: 空）
+grep -n "UNUserNotificationCenter\|SignInWithAppleButton\|requestPushAuthorization\|armv7\|com.example\|ASPresentationAnchor()" -r ios/
+
+# Bundle ID（期待: 2 行とも com.koichi1115.vaultbox）
+grep -n "PRODUCT_BUNDLE_IDENTIFIER" ios/GlacierPhotoVault/GlacierPhotoVault.xcodeproj/project.pbxproj
+
+# Resources phase（期待: Assets.xcassets と PrivacyInfo.xcprivacy）
+grep -n "PBXResourcesBuildPhase" -A 8 ios/GlacierPhotoVault/GlacierPhotoVault.xcodeproj/project.pbxproj
+
+# バックエンド差分なし
+git diff --stat main -- backend/
+
+# 既存 Vitest
+cd backend && npm test
+
+# 本番公開確認（各 1 回のみ）
+curl -sS -o /dev/null -w '%{http_code}\n' https://glacier-photo-vault.onrender.com/health
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST https://glacier-photo-vault.onrender.com/api/uploads/init \
+  -H 'Content-Type: application/json' \
+  -d '{"fileName":"x.jpg","size":1,"mimeType":"image/jpeg"}'
+```
+
+追加確認（本追いコミット）:
+
+```bash
+python3 -c "import plistlib; plistlib.load(open('ios/GlacierPhotoVault/GlacierPhotoVault/PrivacyInfo.xcprivacy','rb')); print('ok')"
+grep -n "DDA9.1" -r ios/          # 期待: 空
+grep -n "3B52.1" ios/GlacierPhotoVault/GlacierPhotoVault/PrivacyInfo.xcprivacy  # 期待: 1 件
+grep -n "DEVELOPMENT_TEAM" ios/GlacierPhotoVault/GlacierPhotoVault.xcodeproj/project.pbxproj  # 期待: 2 行とも P23AH46U77
+grep -n "<TEAM_ID>" ios/GlacierPhotoVault/GlacierPhotoVault.xcodeproj/project.pbxproj docs/TESTFLIGHT_S1.md  # 期待: 空
+```
+
+## 実機検証（koichi）
+
+順序どおり実施する。
+
+1. **挿入前にログイン** → Paywall で「プラン情報を取得できませんでした」等で停止することを確認（サブスク行が無い状態）。
+2. **SQL 実行**（手順 1 → 1b → 2 → 3）。手順 3 の SELECT で 2 行とも `trial_end` が非 NULL であることを確認。
+3. **アプリ再起動** → VaultView に入れること。
+4. **写真 1 枚アップロード**: `/api/uploads/init` 200 → S3 PUT 2xx → `/api/uploads/complete` 201。
+5. **一覧に表示**されること。
+6. **allowlist 外アカウント**は Paywall のまま（行が無い第三者は 403）。
+7. **無認証** `curl` `POST /api/uploads/init` が **401** のまま。
