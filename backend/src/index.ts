@@ -14,6 +14,7 @@ import credentialRoutes from './routes/credentialRoutes';
 import authRoutes from './routes/authRoutes';
 import billingRoutes from './routes/billingRoutes';
 import { mountStripeWebhook } from './routes/mountStripeWebhook';
+import { mountDbHealthRoute } from './routes/dbHealth';
 import { initDb } from './db';
 import deviceRoutes from './routes/deviceRoutes';
 import { scheduleCleanupJob } from './jobs/cleanupJob';
@@ -141,6 +142,9 @@ app.use(passport.session());
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: Date.now() });
 });
+
+// Database keepalive probe (trivial SELECT 1 for Render + Supabase idle prevention)
+mountDbHealthRoute(app);
 
 // Google Search Console サイト所有権確認ファイル（セーフブラウジング誤検知の解除申請用）
 app.get('/googleadd9b6ad865a306e.html', (_req, res) => {
