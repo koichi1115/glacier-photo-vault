@@ -68,6 +68,13 @@ enum AuthProvider: String {
     case line
 }
 
+/// nonisolated な presentationAnchor から参照するためのウィンドウ保持器。
+/// AuthManager は @MainActor のため、ASWebAuthenticationPresentationContextProviding
+/// の nonisolated メソッドから直接プロパティへ触れない。
+private final class PresentationAnchorBox: @unchecked Sendable {
+    var window: UIWindow?
+}
+
 @MainActor
 final class AuthManager: NSObject, ObservableObject {
     static let shared = AuthManager()
@@ -76,6 +83,7 @@ final class AuthManager: NSObject, ObservableObject {
     @Published var currentUser: AuthUser?
 
     private var webAuthSession: ASWebAuthenticationSession?
+    private let presentationAnchorBox = PresentationAnchorBox()
 
     private override init() {
         isAuthenticated = Keychain.get("accessToken") != nil
@@ -99,6 +107,12 @@ final class AuthManager: NSObject, ObservableObject {
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "client", value: "ios"),
         ]
+
+        // セッション開始前に提示用ウィンドウを確定する（空の presentation anchor 新規生成は使わない）
+        guard let window = Self.findPresentationWindow() else {
+            throw APIError.authenticationFailed
+        }
+        presentationAnchorBox.window = window
 
         let callbackURL: URL = try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(
@@ -211,11 +225,30 @@ final class AuthManager: NSObject, ObservableObject {
         let hash = SHA256.hash(data: Data(input.utf8))
         return Data(hash).base64URLEncodedString()
     }
+
+    /// foregroundActive な UIWindowScene の key window を優先し、無ければ接続中の任意シーンから探す。
+    private static func findPresentationWindow() -> UIWindow? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        if let active = scenes.first(where: { $0.activationState == .foregroundActive }) {
+            return active.windows.first(where: \.isKeyWindow) ?? active.windows.first
+        }
+        for scene in scenes {
+            if let key = scene.windows.first(where: \.isKeyWindow) {
+                return key
+            }
+            if let first = scene.windows.first {
+                return first
+            }
+        }
+        return nil
+    }
 }
 
 extension AuthManager: ASWebAuthenticationPresentationContextProviding {
     nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        return ASPresentationAnchor()
+        // signIn 内でセッション開始前に box へセット済み。取れなければ signIn が throw するためここに来る前に失敗する。
+        // 空の presentation anchor 新規生成フォールバックは残さない。
+        presentationAnchorBox.window!
     }
 }
 
